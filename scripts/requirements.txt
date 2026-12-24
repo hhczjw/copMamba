@@ -1,0 +1,5 @@
+# Optional dependencies for rebuilding features from media.
+soundfile==0.13.1
+tqdm
+opencv-python==4.11.0.86
+openface-test==0.1.26
