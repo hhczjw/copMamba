@@ -12,9 +12,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from cop_mamba.reporting import LABELS, POLARITY, SENTIMENT, report_values
 from cop_mamba.training.controls import ARMS, SEEDS, control_config
-
-METRICS = ("Acc2", "F1", "Acc7", "MAE", "Corr")
 
 
 def plan():
@@ -51,29 +50,66 @@ def read_completed(root, arm, seed):
     return data
 
 
-def summarize(root):
-    rows = []
+def _write_csv(directory, name, rows):
+    if not rows:
+        return
+    directory.mkdir(parents=True, exist_ok=True)
+    tmp = directory / f".{name}-{os.getpid()}.tmp"
+    with tmp.open("x", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=rows[0])
+        writer.writeheader()
+        writer.writerows(rows)
+    tmp.replace(directory / name)
+
+
+def validation_rows(root):
+    for arm, seed in plan():
+        history = root / arm / f"seed{seed}" / "history.jsonl"
+        if not history.exists():
+            continue
+        with history.open() as f:
+            for line in f:
+                if not line.endswith("\n"):  # The trainer may still be writing this epoch.
+                    break
+                item = json.loads(line)
+                yield dict(arm=arm, seed=seed, epoch=item["epoch"], **report_values(item["valid"]))
+
+
+def summarize(root, destination=None):
+    destination = root if destination is None else destination
+    rows, trials = [], []
     for arm in ARMS:
         group = [read_completed(root, arm, seed) for seed in SEEDS]
+        complete = [r for r in group if r is not None]
         if not all(group):
-            print(arm, sum(bool(r) for r in group), "/ 3 complete")
-            continue
+            print(arm, len(complete), "/ 3 complete")
         for name in (("E8_raw", "E8") if arm == "E8" else (arm,)):
-            scores = [r["posthoc"]["metrics"] if name == "E8" else r["test"] for r in group]
+            scores = []
+            for record in complete:
+                metrics = record["posthoc"]["metrics"] if name == "E8" else record["test"]
+                values = report_values(metrics)
+                scores.append(values)
+                trials.append(dict(arm=name, seed=record["seed"], epoch=record.get("epoch"), **values))
+            if len(scores) != len(SEEDS):
+                continue
             row = {"arm": name, "seeds": len(scores)}
-            for key in METRICS:
-                v = [s[key] * (100 if key in ("Acc2", "F1", "Acc7") else 1) for s in scores]
-                row[key] = mean(v)
-                row[key + "_sd"] = stdev(v)
+            for key in SENTIMENT:
+                v = [s[key] for s in scores]
+                missing = any(value is None for value in v)
+                row[key] = None if missing else mean(v)
+                row[key + "_sd"] = None if missing else stdev(v)
+            # Keep the original column names available to older readers.
+            for key in ("Acc2", "F1"):
+                for suffix in ("", "_sd"):
+                    row[key + suffix] = row[key + "_non0" + suffix]
             rows.append(row)
-            print(name, "Acc7 %.2f, MAE %.4f" % (row["Acc7"], row["MAE"]))
-    if rows:
-        tmp = root / f".summary-{os.getpid()}.tmp"
-        with tmp.open("x", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=rows[0])
-            writer.writeheader()
-            writer.writerows(rows)
-        tmp.replace(root / "summary.csv")
+            print(name, " ".join(
+                f"{LABELS.get(key, key)} {row[key]:.2f}%" if row[key] is not None
+                else f"{LABELS.get(key, key)} —" for key in (*POLARITY, "Acc7")
+            ), f"MAE {row['MAE']:.4f}")
+    _write_csv(destination, "validation_by_epoch.csv", list(validation_rows(root)))
+    _write_csv(destination, "test_by_seed.csv", trials)
+    _write_csv(destination, "summary.csv", rows)
 
 
 def main():

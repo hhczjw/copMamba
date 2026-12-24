@@ -7,6 +7,7 @@ import time
 
 import torch
 
+from ..reporting import polarity_line
 from .checkpoints import write_json, save_selected
 from .engine import configure_optimizer, evaluate
 from .mosei_safety import guards, prepare
@@ -74,7 +75,7 @@ def fit(args, config, model, objective, loader, device):
                     write_json(out / f"test_predictions_at_valid_{key}.json", rows)
             write_json(out / "validation.json", best)
             print(
-                f"Epoch {epoch}  valid Acc2 {scores['Acc2']:.4f}  test Acc2 {test_scores['Acc2']:.4f}",
+                f"Epoch {epoch}  valid {polarity_line(scores)}  test {polarity_line(test_scores)}",
                 flush=True,
             )
             if epoch - best["MAE"]["epoch"] >= cfg["early_stop"]:

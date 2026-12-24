@@ -4,6 +4,10 @@ import argparse
 import json
 from pathlib import Path
 from statistics import mean, stdev
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from cop_mamba.reporting import LABELS, SENTIMENT as REPORT_METRICS, metric_value
 
 SEEDS = (42, 1111, 2024)
 SENTIMENT = ("Acc2", "Acc7", "MAE")
@@ -14,7 +18,10 @@ def metric_cell(results, rule, key):
     if key is None:
         return "—"
     percent = key not in ("MAE", "Corr")
-    samples = [results[str(seed)][rule]["test"][key] * (100 if percent else 1) for seed in SEEDS]
+    values = [metric_value(results[str(seed)][rule]["test"], key) for seed in SEEDS]
+    if any(x is None for x in values):
+        return "—"
+    samples = [x * (100 if percent else 1) for x in values]
     digits = 2 if percent else 4
     return f"{mean(samples):.{digits}f} ± {stdev(samples):.{digits}f}"
 
@@ -22,11 +29,12 @@ def metric_cell(results, rule, key):
 def summarize(results, all_rules=False):
     binary = "avg" in results["42"]
     rules = BINARY if binary else SENTIMENT
-    # An archived selection can contain just one validation rule per seed.
-    if not binary and all(set(results[str(s)]) == {"MAE"} for s in SEEDS):
-        rules = ("MAE",)
-    metrics = BINARY if binary else ("Acc2", "F1", "Acc7", "MAE", "Corr")
-    headers = [key if key in ("MAE", "Corr") else key + " (%)" for key in metrics]
+    # Some archives contain a single checkpoint selection per seed.
+    rules = tuple(rule for rule in rules if all(rule in results[str(s)] for s in SEEDS))
+    if not rules:
+        raise ValueError("No checkpoint selection is available for all three seeds")
+    metrics = BINARY if binary else REPORT_METRICS
+    headers = [key if key in ("MAE", "Corr") else LABELS.get(key, key) + " (%)" for key in metrics]
     print("|Selection|" + "|".join(headers) + "|")
     print("|---|" + "---:|" * len(metrics))
     for rule in (rules if all_rules else rules[:1]):

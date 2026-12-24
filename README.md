@@ -64,7 +64,16 @@ The [four presets](cop_mamba/presets.py) include model dimensions and training p
 |CMU-MOSEI|`mosei_1x2_mae`|1 × 2|1e-4|0.6|4|MAE|
 |LMVD|`lmvd`|2 × 1|4e-5|0.2|8|Avg|
 
-MOSI and MOSEI report binary accuracy (Acc2) and weighted F1 on nonzero labels. Seven-class accuracy (Acc7) and mean absolute error (MAE) cover all clips. LMVD reports video-level accuracy and positive-class F1. Avg is the arithmetic mean of accuracy, precision, recall and F1.
+MOSI and MOSEI report binary accuracy (Acc2) and support-weighted F1 under both conventions.
+
+|Convention|Included clips|Positive decision for both prediction and label|JSON fields|
+|---|---|---|---|
+|Non0|Exclude clips with a true label of zero|Score > 0|`Acc2_non0`, `F1_non0`|
+|Has0|All clips, including zero labels|Score ≥ 0|`Acc2_has0`, `F1_has0`|
+
+The original `Acc2` and `F1` fields refer to Non0. Validation Acc2 continues to use Non0 for checkpoint selection. Both conventions use the same predictions. The test counts are 656 Non0 and 686 Has0 for MOSI, and 3,634 Non0 and 4,659 Has0 for MOSEI. Accuracy and F1 are fractions in JSON and percentages in summaries. A missing Has0 value in older runs appears as a dash in Markdown or a blank CSV cell.
+
+Acc7, MAE and Pearson correlation use all clips. LMVD reports video-level accuracy and positive-class F1. Avg is the arithmetic mean of accuracy, precision, recall and F1.
 
 ### Reproduce a dataset
 
@@ -118,6 +127,8 @@ python scripts/run_mosi_controls.py --data-dir data --output outputs/controls --
 ```
 
 Remove `--dry-run` to start training. These paired runs check the three MOSI files against the [reference SHA-256 values](cop_mamba/training/controls.py). Separately rebuilt feature files may differ. Standard training accepts the input formats below without requiring a hash match.
+
+Run `python scripts/run_mosi_controls.py --summary --output outputs/controls` to export completed validation epochs in `validation_by_epoch.csv`, final test scores in `test_by_seed.csv` and three-seed means and sample standard deviations in `summary.csv`. The E8 rows distinguish the original predictions (`E8_raw`) from the validation-fitted adjustment (`E8`).
 
 ## Data preparation
 

@@ -44,10 +44,9 @@ def eval_regression(preds: np.ndarray, truths: np.ndarray) -> Dict[str, float]:
     truths_a5 = np.clip(truths, a_min=-2.0, a_max=2.0)
     acc5 = _multiclass_acc(preds_a5, truths_a5)
 
-    # ===== Acc2 / F1 双口径 =====
-    # (1) Non0 (Self-MM/MISA/MMIM 标准): 排除 label==0 的中性样本
-    non_zeros = np.array([i for i, e in enumerate(truths) if e != 0])
-    if len(non_zeros) > 0:
+    # Non0 excludes true zeros and uses a strict positive decision.
+    non_zeros = truths != 0
+    if non_zeros.any():
         bp = (preds[non_zeros] > 0).astype(int)
         bt = (truths[non_zeros] > 0).astype(int)
         acc2_non0 = float(accuracy_score(bt, bp))
@@ -55,7 +54,7 @@ def eval_regression(preds: np.ndarray, truths: np.ndarray) -> Dict[str, float]:
     else:
         acc2_non0, f1_non0 = 0.0, 0.0
 
-    # (2) Has0 (TFN/MMIM 报点): 包含全部样本, 规则 pred>=0 -> 正
+    # Has0 includes all clips. A zero score belongs to the nonnegative class.
     bp_h = (preds >= 0).astype(int)
     bt_h = (truths >= 0).astype(int)
     acc2_has0 = float(accuracy_score(bt_h, bp_h))
@@ -64,10 +63,13 @@ def eval_regression(preds: np.ndarray, truths: np.ndarray) -> Dict[str, float]:
     return {
         "MAE": mae,
         "Corr": corr,
+        # Keep the original keys for checkpoint selection and existing clients.
         "Acc2": acc2_non0,
-        "F1": f1_non0,  # 主口径 (向后兼容, KeyEval 仍能用)
+        "F1": f1_non0,
+        "Acc2_non0": acc2_non0,
+        "F1_non0": f1_non0,
         "Acc2_has0": acc2_has0,
-        "F1_has0": f1_has0,  # 辅助口径
+        "F1_has0": f1_has0,
         "Acc5": acc5,
         "Acc7": acc7,
     }

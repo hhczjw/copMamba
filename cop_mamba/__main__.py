@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 from .presets import PRESETS, load_config
+from .reporting import polarity_line
 from .training.controls import ARMS, SEEDS, control_config
 
 
@@ -179,7 +180,8 @@ def main():
             row.update(epoch=epoch, valid=scores)
             print(json.dumps(row, allow_nan=False), file=log, flush=True)
             print(
-                f"Epoch {epoch}  Acc2 {scores['Acc2']:.4f}  Acc7 {scores['Acc7']:.4f}  MAE {scores['MAE']:.4f}",
+                f"Epoch {epoch}  {polarity_line(scores)}  "
+                f"Acc7 {scores['Acc7']:.4f}  MAE {scores['MAE']:.4f}",
                 flush=True,
             )
             if args.control:
